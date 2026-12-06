@@ -1,0 +1,28 @@
+name: Build Alanabrelek OS ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            debootstrap xorriso mtools grub-pc-bin grub-efi-amd64-bin cpio gzip
+      - run: |
+          chmod +x scripts/build-iso.sh
+          sudo ./scripts/build-iso.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alanabrelekos-iso
+          path: alanabrelekos.iso
+          retention-days: 7
+          
