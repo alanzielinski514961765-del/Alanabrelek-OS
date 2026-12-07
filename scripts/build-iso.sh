@@ -9,7 +9,7 @@ OUT_ISO="$(pwd)/alanabrelekos.iso"
 rm -rf "$WORKDIR"
 mkdir -p "$ROOTFS" "$ISO_DIR/boot/grub"
 
-debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian
+debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian >/dev/null 2>&1
 
 mount --bind /dev "$ROOTFS/dev"
 mount --bind /proc "$ROOTFS/proc"
@@ -34,28 +34,28 @@ deb http://deb.debian.org/debian-security bookworm-security main contrib non-fre
 deb http://deb.debian.org/debian bookworm-updates main contrib non-free non-free-firmware
 SOURCES
 
-apt-get update
+apt-get update -qq
 
-apt-get install -y --no-install-recommends \
+apt-get install -y -qq --no-install-recommends \
   linux-image-amd64 live-boot systemd-sysv \
   firmware-linux firmware-linux-free firmware-misc-nonfree \
   firmware-iwlwifi firmware-realtek firmware-atheros \
   sudo bash curl wget nano htop procps iproute2 pciutils usbutils rfkill \
-  parted dosfstools e2fsprogs rsync grub-pc-bin grub-efi-amd64-bin
+  parted dosfstools e2fsprogs rsync grub-pc-bin grub-efi-amd64-bin >/dev/null
 
-apt-get install -y --no-install-recommends \
-  network-manager network-manager-gnome wpasupplicant wireless-tools
+apt-get install -y -qq --no-install-recommends \
+  network-manager network-manager-gnome wpasupplicant wireless-tools >/dev/null
 
-apt-get install -y --no-install-recommends \
-  pipewire pipewire-pulse wireplumber alsa-utils pavucontrol xfce4-pulseaudio-plugin
+apt-get install -y -qq --no-install-recommends \
+  pipewire pipewire-pulse wireplumber alsa-utils pavucontrol xfce4-pulseaudio-plugin >/dev/null
 
-apt-get install -y --no-install-recommends \
+apt-get install -y -qq --no-install-recommends \
   xfce4 xfce4-panel xfce4-terminal thunar xfce4-taskmanager \
-  lightdm lightdm-gtk-greeter dbus-x11 x11-xserver-utils
+  lightdm lightdm-gtk-greeter dbus-x11 x11-xserver-utils >/dev/null
 
-apt-get install -y --no-install-recommends firefox-esr
+apt-get install -y -qq --no-install-recommends firefox-esr >/dev/null
 
-systemctl enable NetworkManager
+systemctl enable NetworkManager >/dev/null 2>&1 || true
 
 echo "alanabrelekos" > /etc/hostname
 cat <<'MOTD' > /etc/motd
@@ -171,7 +171,7 @@ echo "Gotowe: $PART"
 INST
 chmod +x /usr/local/bin/alanabrelek-instalator
 
-apt-get clean
+apt-get clean -qq
 rm -rf /var/lib/apt/lists/*
 EOF
 
@@ -179,7 +179,18 @@ chmod +x "$ROOTFS/tmp/setup-inside.sh"
 chroot "$ROOTFS" /tmp/setup-inside.sh
 rm -f "$ROOTFS/tmp/setup-inside.sh"
 
-(cd "$ROOTFS" && find . -print0 | cpio --null -ov --format=newc | gzip -9 > "$ISO_DIR/boot/initrd.img")
+umount -lf "$ROOTFS/sys" 2>/dev/null || true
+umount -lf "$ROOTFS/proc" 2>/dev/null || true
+umount -lf "$ROOTFS/dev" 2>/dev/null || true
+
+(
+  cd "$ROOTFS"
+  find . \
+    -path './proc' -prune -o \
+    -path './sys' -prune -o \
+    -path './dev' -prune -o \
+    -print0 | cpio --null -o --format=newc 2>/dev/null | gzip -9 > "$ISO_DIR/boot/initrd.img"
+)
 cp "$ROOTFS"/boot/vmlinuz-* "$ISO_DIR/boot/vmlinuz"
 
 cat <<'EOF' > "$ISO_DIR/boot/grub/grub.cfg"
@@ -192,4 +203,5 @@ menuentry "Alanabrelek OS" {
 }
 EOF
 
-grub-mkrescue -o "$OUT_ISO" "$ISO_DIR"
+grub-mkrescue -o "$OUT_ISO" "$ISO_DIR" >/dev/null 2>&1
+echo "Udalo sie"
