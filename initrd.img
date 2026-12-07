@@ -1,0 +1,12 @@
+umount -lf "$ROOTFS/sys" 2>/dev/null || true
+umount -lf "$ROOTFS/proc" 2>/dev/null || true
+umount -lf "$ROOTFS/dev" 2>/dev/null || true
+
+(
+  cd "$ROOTFS"
+  find . \
+    -path './proc' -prune -o \
+    -path './sys' -prune -o \
+    -path './dev' -prune -o \
+    -print0 | cpio --null -ov --format=newc | gzip -9 > "$ISO_DIR/boot/initrd.img"
+)
