@@ -27,18 +27,35 @@ cat <<'EOF' > "$ROOTFS/tmp/setup-inside.sh"
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
+
+cat <<'SOURCES' > /etc/apt/sources.list
+deb http://deb.debian.org/debian bookworm main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian-security bookworm-security main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian bookworm-updates main contrib non-free non-free-firmware
+SOURCES
+
 apt-get update
 
 apt-get install -y --no-install-recommends \
   linux-image-amd64 live-boot systemd-sysv \
-  sudo bash curl wget nano htop procps iproute2 pciutils usbutils \
+  firmware-linux firmware-linux-free firmware-misc-nonfree \
+  firmware-iwlwifi firmware-realtek firmware-atheros \
+  sudo bash curl wget nano htop procps iproute2 pciutils usbutils rfkill \
   parted dosfstools e2fsprogs rsync grub-pc-bin grub-efi-amd64-bin
+
+apt-get install -y --no-install-recommends \
+  network-manager network-manager-gnome wpasupplicant wireless-tools
+
+apt-get install -y --no-install-recommends \
+  pipewire pipewire-pulse wireplumber alsa-utils pavucontrol xfce4-pulseaudio-plugin
 
 apt-get install -y --no-install-recommends \
   xfce4 xfce4-panel xfce4-terminal thunar xfce4-taskmanager \
   lightdm lightdm-gtk-greeter dbus-x11 x11-xserver-utils
 
 apt-get install -y --no-install-recommends firefox-esr
+
+systemctl enable NetworkManager
 
 echo "alanabrelekos" > /etc/hostname
 cat <<'MOTD' > /etc/motd
@@ -50,7 +67,7 @@ cat <<'MOTD' > /etc/motd
 MOTD
 
 echo "root:root" | chpasswd
-useradd -m -s /bin/bash -G sudo user
+useradd -m -s /bin/bash -G sudo,audio,netdev user
 echo "user:user" | chpasswd
 
 mkdir -p /home/user/Desktop
@@ -74,8 +91,44 @@ Icon=utilities-system-monitor
 Terminal=false
 DESK
 
+cat <<'DESK' > /home/user/Desktop/Audio.desktop
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Audio Mixer
+Exec=pavucontrol
+Icon=multimedia-volume-control
+Terminal=false
+DESK
+
 chmod +x /home/user/Desktop/*.desktop
 chown -R user:user /home/user
+
+cat <<'WIFI' > /usr/local/bin/alanabrelek-wifi
+#!/usr/bin/env bash
+set -euo pipefail
+
+rfkill unblock wifi || true
+nmcli radio wifi on || true
+
+if [ "${1:-}" = "" ]; then
+  nmcli device wifi rescan || true
+  nmcli device wifi list
+  echo ""
+  echo "Polaczenie: alanabrelek-wifi \"NAZWA_SIECI\" \"HASLO\""
+  exit 0
+fi
+
+SSID="$1"
+PASS="${2:-}"
+
+if [ -n "$PASS" ]; then
+  nmcli device wifi connect "$SSID" password "$PASS"
+else
+  nmcli device wifi connect "$SSID"
+fi
+WIFI
+chmod +x /usr/local/bin/alanabrelek-wifi
 
 cat <<'INST' > /usr/local/bin/alanabrelek-instalator
 #!/usr/bin/env bash
