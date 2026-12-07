@@ -7,9 +7,9 @@ ISO_DIR="$WORKDIR/iso"
 OUT_ISO="$(pwd)/alanabrelekos.iso"
 
 rm -rf "$WORKDIR"
-mkdir -p "$ROOTFS" "$ISO_DIR/boot/grub"
+mkdir -p "$ROOTFS" "$ISO_DIR/boot/grub" "$ISO_DIR/live"
 
-debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian >/dev/null 2>&1
+debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian
 
 mount --bind /dev "$ROOTFS/dev"
 mount --bind /proc "$ROOTFS/proc"
@@ -34,28 +34,28 @@ deb http://deb.debian.org/debian-security bookworm-security main contrib non-fre
 deb http://deb.debian.org/debian bookworm-updates main contrib non-free non-free-firmware
 SOURCES
 
-apt-get update -qq
+apt-get update
 
-apt-get install -y -qq --no-install-recommends \
-  linux-image-amd64 live-boot systemd-sysv \
+apt-get install -y --no-install-recommends \
+  linux-image-amd64 live-boot systemd-sysv squashfs-tools xorriso \
   firmware-linux firmware-linux-free firmware-misc-nonfree \
   firmware-iwlwifi firmware-realtek firmware-atheros \
   sudo bash curl wget nano htop procps iproute2 pciutils usbutils rfkill \
-  parted dosfstools e2fsprogs rsync grub-pc-bin grub-efi-amd64-bin >/dev/null
+  parted dosfstools e2fsprogs rsync grub-pc-bin grub-efi-amd64-bin
 
-apt-get install -y -qq --no-install-recommends \
-  network-manager network-manager-gnome wpasupplicant wireless-tools >/dev/null
+apt-get install -y --no-install-recommends \
+  network-manager network-manager-gnome wpasupplicant wireless-tools
 
-apt-get install -y -qq --no-install-recommends \
-  pipewire pipewire-pulse wireplumber alsa-utils pavucontrol xfce4-pulseaudio-plugin >/dev/null
+apt-get install -y --no-install-recommends \
+  pipewire pipewire-pulse wireplumber alsa-utils pavucontrol xfce4-pulseaudio-plugin
 
-apt-get install -y -qq --no-install-recommends \
+apt-get install -y --no-install-recommends \
   xfce4 xfce4-panel xfce4-terminal thunar xfce4-taskmanager \
-  lightdm lightdm-gtk-greeter dbus-x11 x11-xserver-utils >/dev/null
+  lightdm lightdm-gtk-greeter dbus-x11 x11-xserver-utils
 
-apt-get install -y -qq --no-install-recommends firefox-esr >/dev/null
+apt-get install -y --no-install-recommends firefox-esr
 
-systemctl enable NetworkManager >/dev/null 2>&1 || true
+systemctl enable NetworkManager || true
 
 echo "alanabrelekos" > /etc/hostname
 cat <<'MOTD' > /etc/motd
@@ -171,7 +171,9 @@ echo "Gotowe: $PART"
 INST
 chmod +x /usr/local/bin/alanabrelek-instalator
 
-apt-get clean -qq
+update-initramfs -u -k all
+
+apt-get clean
 rm -rf /var/lib/apt/lists/*
 EOF
 
@@ -183,25 +185,21 @@ umount -lf "$ROOTFS/sys" 2>/dev/null || true
 umount -lf "$ROOTFS/proc" 2>/dev/null || true
 umount -lf "$ROOTFS/dev" 2>/dev/null || true
 
-(
-  cd "$ROOTFS"
-  find . \
-    -path './proc' -prune -o \
-    -path './sys' -prune -o \
-    -path './dev' -prune -o \
-    -print0 | cpio --null -o --format=newc 2>/dev/null | gzip -9 > "$ISO_DIR/boot/initrd.img"
-)
-cp "$ROOTFS"/boot/vmlinuz-* "$ISO_DIR/boot/vmlinuz"
+mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e proc sys dev tmp run mnt
+
+cp -L "$ROOTFS"/boot/vmlinuz-* "$ISO_DIR/boot/vmlinuz"
+cp -L "$ROOTFS"/boot/initrd.img-* "$ISO_DIR/boot/initrd.img"
 
 cat <<'EOF' > "$ISO_DIR/boot/grub/grub.cfg"
 set default=0
 set timeout=3
 
 menuentry "Alanabrelek OS" {
-    linux /boot/vmlinuz boot=live quiet
+    linux /boot/vmlinuz boot=live components
     initrd /boot/initrd.img
 }
 EOF
 
-grub-mkrescue -o "$OUT_ISO" "$ISO_DIR" >/dev/null 2>&1
+grub-mkrescue -o "$OUT_ISO" "$ISO_DIR"
+ls -lh "$OUT_ISO"
 echo "Udalo sie"
