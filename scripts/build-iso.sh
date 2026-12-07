@@ -14,8 +14,10 @@ debootstrap --arch=amd64 bookworm "$ROOTFS" http://deb.debian.org/debian
 mount --bind /dev "$ROOTFS/dev"
 mount --bind /proc "$ROOTFS/proc"
 mount --bind /sys "$ROOTFS/sys"
+mount -t tmpfs tmpfs "$ROOTFS/run"
 
 cleanup() {
+  umount -lf "$ROOTFS/run" 2>/dev/null || true
   umount -lf "$ROOTFS/sys" 2>/dev/null || true
   umount -lf "$ROOTFS/proc" 2>/dev/null || true
   umount -lf "$ROOTFS/dev" 2>/dev/null || true
@@ -37,7 +39,7 @@ SOURCES
 apt-get update
 
 apt-get install -y --no-install-recommends \
-  linux-image-amd64 live-boot systemd-sysv squashfs-tools xorriso \
+  linux-image-amd64 live-boot live-boot-initramfs-tools systemd-sysv squashfs-tools xorriso \
   firmware-linux firmware-linux-free firmware-misc-nonfree \
   firmware-iwlwifi firmware-realtek firmware-atheros \
   sudo bash curl wget nano htop procps iproute2 pciutils usbutils rfkill \
@@ -56,6 +58,7 @@ apt-get install -y --no-install-recommends \
 apt-get install -y --no-install-recommends firefox-esr
 
 systemctl enable NetworkManager || true
+systemctl set-default graphical.target || true
 
 echo "alanabrelekos" > /etc/hostname
 cat <<'MOTD' > /etc/motd
@@ -171,7 +174,14 @@ echo "Gotowe: $PART"
 INST
 chmod +x /usr/local/bin/alanabrelek-instalator
 
-update-initramfs -u -k all
+# Weryfikacja obecnosci /sbin/init przed budowaniem initramfs
+if [ ! -e /sbin/init ]; then
+  echo "BLAD: Brak /sbin/init w rootfs!"
+  exit 1
+fi
+ls -la /sbin/init
+
+update-initramfs -c -k all
 
 apt-get clean
 rm -rf /var/lib/apt/lists/*
@@ -181,9 +191,14 @@ chmod +x "$ROOTFS/tmp/setup-inside.sh"
 chroot "$ROOTFS" /tmp/setup-inside.sh
 rm -f "$ROOTFS/tmp/setup-inside.sh"
 
+# Wymuszenie odmontowania podmontowanych katalogow przed mksquashfs
+umount -lf "$ROOTFS/run" 2>/dev/null || true
 umount -lf "$ROOTFS/sys" 2>/dev/null || true
 umount -lf "$ROOTFS/proc" 2>/dev/null || true
 umount -lf "$ROOTFS/dev" 2>/dev/null || true
+
+# Usuniecie ewentualnych resztek z /run przed spakowaniem
+rm -rf "$ROOTFS"/run/*
 
 mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e proc sys dev tmp run mnt
 
@@ -196,6 +211,11 @@ set timeout=3
 
 menuentry "Alanabrelek OS" {
     linux /boot/vmlinuz boot=live components
+    initrd /boot/initrd.img
+}
+
+menuentry "Alanabrelek OS (Debug initramfs)" {
+    linux /boot/vmlinuz boot=live components break=bottom
     initrd /boot/initrd.img
 }
 EOF
