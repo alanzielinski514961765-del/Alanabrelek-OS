@@ -57,6 +57,21 @@ apt-get install -y --no-install-recommends \
 
 apt-get install -y --no-install-recommends firefox-esr
 
+# Domkniecie konfiguracji wszystkich pakietow przed utworzeniem initramfs
+dpkg --configure -a
+
+# Upewnienie sie, ze /sbin/init istnieje i wskazuje na poprawny init
+if [ ! -e /sbin/init ]; then
+  if [ -x /lib/systemd/systemd ]; then
+    ln -sf /lib/systemd/systemd /sbin/init
+  elif [ -x /usr/lib/systemd/systemd ]; then
+    ln -sf /usr/lib/systemd/systemd /sbin/init
+  fi
+fi
+
+test -e /sbin/init
+ls -la /sbin/init
+
 systemctl enable NetworkManager || true
 systemctl set-default graphical.target || true
 
@@ -70,7 +85,7 @@ cat <<'MOTD' > /etc/motd
 MOTD
 
 echo "root:root" | chpasswd
-useradd -m -s /bin/bash -G sudo,audio,netdev user
+id user >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo,audio,netdev user
 echo "user:user" | chpasswd
 
 mkdir -p /home/user/Desktop
@@ -174,13 +189,6 @@ echo "Gotowe: $PART"
 INST
 chmod +x /usr/local/bin/alanabrelek-instalator
 
-# Weryfikacja obecnosci /sbin/init przed budowaniem initramfs
-if [ ! -e /sbin/init ]; then
-  echo "BLAD: Brak /sbin/init w rootfs!"
-  exit 1
-fi
-ls -la /sbin/init
-
 update-initramfs -c -k all
 
 apt-get clean
@@ -191,13 +199,10 @@ chmod +x "$ROOTFS/tmp/setup-inside.sh"
 chroot "$ROOTFS" /tmp/setup-inside.sh
 rm -f "$ROOTFS/tmp/setup-inside.sh"
 
-# Wymuszenie odmontowania podmontowanych katalogow przed mksquashfs
 umount -lf "$ROOTFS/run" 2>/dev/null || true
 umount -lf "$ROOTFS/sys" 2>/dev/null || true
 umount -lf "$ROOTFS/proc" 2>/dev/null || true
 umount -lf "$ROOTFS/dev" 2>/dev/null || true
-
-# Usuniecie ewentualnych resztek z /run przed spakowaniem
 rm -rf "$ROOTFS"/run/*
 
 mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp xz -e proc sys dev tmp run mnt
